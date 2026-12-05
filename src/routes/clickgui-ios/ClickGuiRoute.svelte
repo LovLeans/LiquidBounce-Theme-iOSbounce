@@ -23,6 +23,8 @@
   import { get } from 'svelte/store';
   import ClickGui from './lib/ClickGui.svelte';
   import { MenuSwipe } from './lib/menuSwipe';
+  import { DEBUG_FX } from './lib/dbg';
+  import { mountDebugPanel } from './lib/debugPanel';
   import { closing } from './closing';
   import { loadCategories, setEnabled, setSetting, connected, loadError } from './bridge.js';
   import { confirmVirtualScreen, setTyping, setHudEditorSelected } from '../../integration/rest';
@@ -30,6 +32,7 @@
   import { isTextEntry } from '../../util/utils';
   import { fontsLoaded, loadGuiFonts } from './lib/fonts.js';
   import Stage from './lib/Stage.svelte';
+  import { stage } from './lib/stageMetrics.svelte';
   import TabBar from './tabs/TabBar.svelte';
   import HudEditor from './tabs/HudEditor.svelte';
   import GlobalSettings from './tabs/GlobalSettings.svelte';
@@ -77,6 +80,8 @@
   onModuleToggle = mirror;
 
   onMount(() => {
+    // flicker debug panel (lib/debugPanel.ts); set DEBUG_FX to false in lib/dbg.ts to remove it
+    const unDebug = DEBUG_FX ? mountDebugPanel({ getTab: () => tab, setTab: (i) => (tab = i) }) : null;
     if (!fontsReady) loadGuiFonts(400).then(() => { if (alive) fontsReady = true; });
     (async () => {
       setHudEditorSelected(false).catch(() => {}); // this screen is not the HUD editor
@@ -93,6 +98,7 @@
     // cleanup must be returned synchronously (an async onMount would silently drop it)
     return () => {
       alive = false;
+      unDebug?.();
       guiSwipe.destroy();
       barSwipe.destroy();
       if (onModuleToggle === mirror) onModuleToggle = null;
@@ -115,7 +121,7 @@
 
 <!-- display: contents: no box of its own (nothing is covered or blocked), but the tokens, the font and the `.clickgui` rules
      (no backdrop blurs while a window carries the layer, button font, focus ring) reach the tabs -->
-<div class="clickgui cgx">
+<div class="clickgui cgx" style:--ios-base-scale={stage.base}>
   <!-- The app is laid out in a 1920x1080 design space and scaled to the window and the GUI scale, like the iOS menus (lib/Stage.svelte,
        lib/stageMetrics.svelte.ts). Three layers, because they stack differently: the windows and the Settings page (under the HUD editor), the
        HUD editor (its HUD components are NOT scaled: they follow Minecraft's GUI scale; only its own pieces are, see tabs/HudEditor.svelte),
@@ -165,11 +171,16 @@
     /* theme of the shared spring switch / slider (src/components/Toggle.svelte, Slider.svelte) */
     --tg-on: var(--cg-accent); --tg-off: var(--cg-fill); --tg-focus: var(--cg-accent);
     --sl-fill: var(--cg-accent); --sl-track: var(--cg-fill); --sl-focus: var(--cg-accent);
+    /* the GUI scale sheet (menu/ios/IosSettings.svelte) is made for the iOS menus' tokens: map them onto this GUI's. --ios-base-scale (window scale
+       without the GUI scale, set on the element) keeps the sheet one size while the scale slider is dragged. */
+    --ios-hairline: var(--cg-stroke); --ios-text-dim: var(--cg-tx2); --ios-accent: var(--cg-accent);
     display: contents; color: var(--cg-tx); font-family: var(--cg-font); -webkit-font-smoothing: antialiased; color-scheme: dark;
   }
   /* While an item of the swipe is drawn smaller than 1x (lib/menuSwipe.ts `layer()`), NO layer inside it may keep a `will-change: transform` hint:
      such a layer is never rasterised below 1x, so its text is shrunk from a 1x bitmap (thin, soft) until the scale is above 1 again. */
   :global([data-dip] *) { will-change: auto !important; }
+  /* the GUI scale sheet is moved here (IosSettings `portal`): over everything, tab bar included, and not scaled with the stage */
+  .cgx > :global(.sheet-root) { position: fixed; z-index: 100002; }
   .demo-banner {
     position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 99999;
     max-width: min(92vw, 720px); padding: 8px 14px; border-radius: 12px;

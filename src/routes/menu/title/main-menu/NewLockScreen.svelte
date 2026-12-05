@@ -4,6 +4,7 @@
 	import Segmented from './Segmented.svelte';
 	import Slider from '../../../../components/Slider.svelte';
 	import { aim, cl, lerp, sm, spring } from './launcher';
+	import type { EditorHost } from './editor-types';
 
 	// The colour screen of "New Lock Screen". The + button is a MorphingMenu now (Photos / Colors); its "Colors" row calls
 	// openColor(), which grows a window out of the menu's box into the fullscreen colour screen (same springs, tilt and blur as
@@ -11,6 +12,7 @@
 	// (The delete confirmation is its own bottom sheet: DeleteSheet.svelte.)
 	let {
 		we,
+		host,
 		ek,
 		time,
 		date,
@@ -18,6 +20,7 @@
 		locked
 	}: {
 		we: number;
+		host: EditorHost;
 		/** how far the carousel has shrunk the live screen (1 = full size): the window only shows while it is small */
 		ek: () => number;
 		time: string;
@@ -33,11 +36,15 @@
 	let winEl: HTMLDivElement;
 	let scrimEl: HTMLDivElement;
 	let editEl: HTMLDivElement;
+	let bgEl: HTMLDivElement;
 
 	/** colour screen: m = solid | gradient, sel = which colour the picker edits */
 	let NS = $state({ m: 's' as 's' | 'g', a: '#6a5cff', b: '#ff7ab6', sel: 0 as 0 | 1, ang: 160 });
 	const grad = $derived(NS.m === 'g');
 	const paint = $derived(grad ? `linear-gradient(${NS.ang}deg,${NS.a},${NS.b})` : NS.a);
+
+	/** the size of the fullscreen colour screen: the whole page, which in a window that is not 16:9 is more than the 1366x768 stage */
+	const full = () => host.page();
 
 	const sc = spring(0.002, 0.03);
 	sc.k = 150;
@@ -69,8 +76,9 @@
 			aim(c.cx, 683, 210, 1);
 			aim(c.cy, 384, 210, 1);
 			if (o.mode) {
-				aim(c.w, 1366, 300, 1);
-				aim(c.h, 768, 185, 1);
+				const f = full();
+				aim(c.w, f.w, 300, 1);
+				aim(c.h, f.h, 185, 1);
 			} else {
 				aim(c.w, MW, 300, 1);
 				aim(c.h, MH, 185, 1);
@@ -97,7 +105,8 @@
 		const TW = MW;
 		const TH = MH;
 		// q: how far the menu has grown into the fullscreen screen
-		const q = (cl((w - TW) / (1366 - TW), 0, 1) + cl((h - TH) / (768 - TH), 0, 1)) / 2;
+		const f = full();
+		const q = (cl((w - TW) / (f.w - TW), 0, 1) + cl((h - TH) / (f.h - TH), 0, 1)) / 2;
 		const kf = cl(cl((1 - ek()) / 0.3, 0, 1) * 1.7 - 0.1, 0, 1);
 		S.width = w + 'px';
 		S.height = h + 'px';
@@ -113,13 +122,18 @@
 		}
 		const fs = cl((w - 44) / (TW - 44), 0, 1);
 		S.transform = `perspective(1500px) rotateX(${-40 * (fs * (1 - fs) + q * (1 - q))}deg)`;
-		// colour page: grows with the window like an app opening from its icon
-		editEl.style.transform = `scale(${(w / 1366).toFixed(4)},${(h / 768).toFixed(4)})`;
-		editEl.style.opacity = sm(0.25, 0.75, q).toFixed(3);
+		// colour page: grows with the window like an app opening from its icon. The paint (bgEl) is as big as the window; the controls are the
+		// 1366x768 design, scaled evenly (never stretched) and centred in it, so in a window that is not 16:9 the colour reaches every border
+		const us = Math.min(w / 1366, h / 768);
+		editEl.style.transform = `translate(${((w - 1366 * us) / 2).toFixed(2)}px,${((h - 768 * us) / 2).toFixed(2)}px) scale(${us.toFixed(4)})`;
+		const eo = sm(0.25, 0.75, q).toFixed(3);
+		editEl.style.opacity = eo;
+		bgEl.style.opacity = eo;
 		const ev = q > 0.01 ? 'visible' : 'hidden';
 		if (o.ev !== ev) {
 			o.ev = ev;
 			editEl.style.visibility = ev;
+			bgEl.style.visibility = ev;
 		}
 		const pe = o.isOpen && o.mode && q > 0.7 ? 'e' : '';
 		if (o.pe !== pe) {
@@ -141,6 +155,7 @@
 
 	export function finish() {
 		o.active = false;
+		host.wide(false);
 		winEl.style.display = 'none';
 		winEl.style.filter = '';
 		o.bf = '';
@@ -193,6 +208,7 @@
 			// starts as a small untilted box (m = 1: no menu-to-window blur) and grows into the fullscreen colour screen; the scrim fades in
 			const f = from ?? { cx: 683, cy: 384, w: MW, h: MH };
 			o.active = true;
+			host.wide(true); // the stage must not clip the window at its own left / right edge
 			winEl.style.display = 'block';
 			Object.assign(c.cx, { x: f.cx, v: 0 });
 			Object.assign(c.cy, { x: f.cy, v: 0 });
@@ -207,6 +223,10 @@
 		o.mode = 1;
 		render();
 		targets();
+	}
+	/** the window (and so the page) changed size while the colour screen is open: follow it */
+	export function refit() {
+		if (o.active && o.isOpen && o.mode) targets();
 	}
 	export function close() {
 		if (!o.isOpen) return;
@@ -230,9 +250,11 @@
 
 <div id="nsc" bind:this={scrimEl}></div>
 <div id="nwin" bind:this={winEl}>
-	<div id="nedit" class="ct" class:ngr={grad} bind:this={editEl} style:width="1366px" style:height="768px">
+	<div id="nbg" bind:this={bgEl}>
 		<div id="npv" style:background={paint}></div>
 		<div class="nsd"></div>
+	</div>
+	<div id="nedit" class="ct" class:ngr={grad} bind:this={editEl} style:width="1366px" style:height="768px">
 		<div id="ntd">{date}</div>
 		<div id="ntt">{time}</div>
 		<b class="nb" id="nbc" use:pressPhysics onclick={close}><span data-press-label>Cancel</span></b>

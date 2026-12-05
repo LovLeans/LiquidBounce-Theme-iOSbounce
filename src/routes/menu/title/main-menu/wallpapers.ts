@@ -23,12 +23,12 @@ export interface Preset {
 export const PRESETS: Preset[] = [
 	{
 		id: 'graphite', name: 'Graphite', url: graphite, // grey swirl
-		ck: { w: 330, c: '#b8b8b8', y: -186.99, s: 0.36, dy: 2.82, ds: 0.68, dc: '#a3a3a3' },
+		ck: { w: 690, c: '#b8b8b8', o: 1, y: -172.23, s: 0.48, dy: 2.82, ds: 0.92, dc: '#a3a3a3' },
 		ic: {}
 	},
 	{
 		id: 'lumen', name: 'Lumen', url: lumen, // warm light
-		ck: { f: 'tall', w: 250, c: '#fdfdd8', o: 1, st: 1, y: -64.11, s: 0.74, dh: 1 },
+		ck: { f: 'tall', w: 400, c: '#fdfdd8', o: 1, st: 1, y: -64.11, s: 0.74, dh: 1 },
 		ic: { m: 'tnt', a: 'l', c: '#fdfdd8' }
 	},
 	{
@@ -38,17 +38,17 @@ export const PRESETS: Preset[] = [
 	},
 	{
 		id: 'moonlight', name: 'Moonlight', url: moonlight, // watercolor trees
-		ck: { f: 'script', w: 640, c: '#005e4b', o: 1, y: -70.47, dy: 97.94, dh: 1 },
+		ck: { f: 'script', w: 640, c: '#007059', o: 1, y: -122.52, dy: 97.94, dh: 1 },
 		ic: { m: 'tnt', c: '#b6ecab' }
 	},
 	{
 		id: 'glade', name: 'Glade', url: glade, // fox and dragon scene
-		ck: { f: 'soft', w: 900, c: '#005868', o: 1, y: -184.98, s: 0.74, dh: 1 },
+		ck: { f: 'soft', w: 900, c: '#005868', o: 0.73, y: -184.98, s: 0.74, dh: 1 },
 		ic: { m: 'tnt', a: 'l', c: '#005868' }
 	},
 	{
 		id: 'starfall', name: 'Starfall', url: starfall, // gold wave
-		ck: { f: 'tech', w: 400, c: '#fffcd8', o: 0.85, y: -144.69, s: 0.69, dy: 196.62 },
+		ck: { f: 'tech', w: 400, c: '#fffcd8', o: 1, y: -144.69, s: 0.69, dy: 196.62 },
 		ic: {}
 	}
 ];

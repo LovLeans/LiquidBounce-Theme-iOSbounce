@@ -12,7 +12,7 @@
 	import { setTypingBaseline } from '../../../../integration/rest';
 	import LockScreenEditor from './LockScreenEditor.svelte';
 	import Slider from '../../../../components/Slider.svelte';
-	import { wall, reloadWall, STY, bgv, crop, tcol, lum, fmtN, clockCss, dateCss } from './lockscreen.svelte';
+	import { wall, reloadWall, STY, bgv, crop, tcol, lum, fmtN, clockCss, dateCss, fullBleed } from './lockscreen.svelte';
 
 	/**
 	 * True while one of the client's real screens (singleplayer, multiplayer) is drawn on top of this menu.
@@ -38,6 +38,8 @@
 
 	// ---------- apps ----------
 	const FIX = ['sp', 'mp', 'st', 'ex'] as const; // always in the dock
+	/** the dock of a first run (nothing saved yet): every app, in this order. Once the dock is edited, the saved order wins. */
+	const FIRST_RUN = ['sp', 'mp', 'ac', 'px', 'cg', 'st', 'ex'] as const;
 	const WINS = ['sp', 'mp', 'st', 'ex', 'px', 'cg', 'ac'] as const; // every app opens a window
 	const APPS: Record<string, { r?: boolean; n?: string }> = {
 		sp: {},
@@ -69,8 +71,8 @@
 	const SEP = 27; // extra room for the hairline between dock and tray
 	const eW = (n: number, m: number) => (m ? dW(n + m) + SEP : dW(n));
 	const WMAX = dW(IDS.length) + SEP;
-	const DMIN = 0.4;
-	const DMAX = 1;
+	const DMIN = 0.25;
+	const DMAX = 1.5;
 
 	// real spring curves as CSS linear() easings; bezier fallbacks if unsupported
 	const linear = typeof CSS !== 'undefined' && !!CSS.supports?.('transition-timing-function', 'linear(0,1)');
@@ -84,6 +86,7 @@
 	// ---------- state ----------
 	function loadOrder(): string[] {
 		const a = LB.storage.get<string[]>('lb.dock');
+		if (!Array.isArray(a)) return [...FIRST_RUN];
 		const o = Array.isArray(a) ? a.filter((k, i) => APPS[k] && a.indexOf(k) === i) : [];
 		for (const k of FIX) if (!o.includes(k)) o.push(k);
 		return o;
@@ -102,6 +105,15 @@
 	let toastOn = $state(false);
 	let warm = $state(false); // one-time invisible warm-up of the open animation's effects (warmup.ts)
 	let scale = $state(1);
+	// room the 16:9 stage leaves above AND below itself in a taller window (stage units, per side): the dock is anchored to the bottom of
+	// the screen, not to the bottom of the wallpaper, so it sits this much lower than the stage's own bottom edge
+	let ex = $state(0);
+	// room the stage leaves LEFT and RIGHT of itself in a wider window (stage units, per side), same idea as `ex`
+	let exx = $state(0);
+	// a screen that fills the whole page (the colour screen of New Lock Screen) is on: the stage may show room left and right of itself
+	let wide = $state(false);
+	// an app window is on screen (opening, open or closing)
+	const winOn = $derived(Object.values(appActive).some(Boolean));
 	let TS = $state('');
 	let we = $state(0); // lock-screen editor mode: 0 off, 1 carousel, 2 customize (owned by LockScreenEditor)
 	let editor: ReturnType<typeof LockScreenEditor> | undefined;
@@ -110,6 +122,8 @@
 	const p = $derived(wall.p[wall.cur]);
 	const clockText = $derived(fmtN(TS, p.ck));
 	const tint = $derived(tcol(p));
+	// a colour wallpaper is painted over the whole window (see .fs), so a window that is not 16:9 shows no letterbox for it
+	const bleed = $derived(fullBleed(p));
 
 	// ---------- dock layout (derived: no manual measuring or re-parenting) ----------
 	const layoutList = $derived(vl ?? order);
@@ -129,8 +143,10 @@
 		tray.forEach((id, i) => (o[id] = { x: 36 + n * 108 + SEP + i * 108, y: 24, tr: true, i }));
 		return o;
 	});
+	/** the dock's bottom edge, in stage units: 8 above the bottom of the screen (the stage's own bottom edge in a 16:9 window) */
+	const dockB = $derived(760 + ex);
 	/** where an icon sits on screen, in stage units */
-	const slotOf = (id: string) => ({ cx: dockL + (pos[id].x + 41.5) * dks, cy: 760 - 66.5 * dks });
+	const slotOf = (id: string) => ({ cx: dockL + (pos[id].x + 41.5) * dks, cy: dockB - 66.5 * dks });
 
 	// ---------- element refs ----------
 	let rootEl: HTMLDivElement;
@@ -141,6 +157,7 @@
 	let wpbEl: HTMLDivElement;
 	let wpdEl: HTMLDivElement;
 	let fillEl: HTMLDivElement;
+	let sfillEl: HTMLDivElement;
 	let clockEl: HTMLDivElement;
 	let dockEl: HTMLDivElement;
 	let tmEl: HTMLSpanElement;
@@ -160,7 +177,10 @@
 		scale = SR.s = s || 1;
 		pageW = Math.max(1366, rootEl.clientWidth / SR.s);
 		pageH = Math.max(768, rootEl.clientHeight / SR.s);
+		ex = Math.round(((pageH - 768) / 2) * 100) / 100;
+		exx = Math.round(((pageW - 1366) / 2) * 100) / 100;
 		launcher?.refit();
+		editor?.refit();
 	}
 	function measure() {
 		const r = stageEl.getBoundingClientRect();
@@ -179,8 +199,11 @@
 		sr: () => SR,
 		measure: () => measure(),
 		dockEditing: () => ed,
+		dockSlide: () => Math.max(190, 132 * dks + 34),
 		anyOpen: () => !!launcher?.anyOpen(),
-		toast: (t) => toast(t)
+		toast: (t) => toast(t),
+		page: () => ({ w: pageW, h: pageH }),
+		wide: (on) => (wide = on)
 	};
 
 	// ---------- persistence ----------
@@ -237,7 +260,7 @@
 		const ps = pos[id];
 		// the icon's current centre on screen: that is what the pointer is measured against while dragging
 		const ccx = dockL + (ps.x + 41.5) * dks;
-		const ccy = 760 - (132 - ps.y - 41.5) * dks;
+		const ccy = dockB - (132 - ps.y - 41.5) * dks;
 		dr = { id, el: pd.el, gx: px - ccx, gy: py - ccy };
 		drag = { id, x: ps.x, y: ps.y };
 		pd.el.animate?.([{ transform: 'scale(1)', boxShadow: REST }, { transform: 'scale(1.14)', boxShadow: LIFT }], { duration: 420, easing: SPR });
@@ -287,11 +310,11 @@
 		const cx = px - dr.gx; // icon centre, stage units
 		const cy = py - dr.gy;
 		// the lifted icon lives inside the dock, so convert to dock-local units (the dock is scaled from its bottom-left corner)
-		drag = { id, x: (cx - dockL) / dks - 41.5, y: 132 - (760 - cy) / dks - 41.5 };
+		drag = { id, x: (cx - dockL) / dks - 41.5, y: 132 - (dockB - cy) / dks - 41.5 };
 
 		const rest = order.filter((k) => k !== id);
 		let L: string[];
-		if (py > 760 - 132 * dks - 48 && px > dockL - 70 && px < dockL + dW(rest.length + 1) * dks + 20) {
+		if (py > dockB - 132 * dks - 48 && px > dockL - 70 && px < dockL + dW(rest.length + 1) * dks + 20) {
 			const i = cl(Math.round(((cx - dockL) / dks - 77.5) / 108), 0, rest.length);
 			L = [...rest.slice(0, i), id, ...rest.slice(i)];
 		} else L = APPS[id].r ? rest : [...order]; // dragging a removable icon out of the dock removes it
@@ -554,8 +577,10 @@
 				tw: TW[id],
 				th: TH[id],
 				full: !!REAL_SCREEN[id],
-				// page screens are drawn over the whole page, so their window grows to the whole page as well (see AppEls.fit)
-				fit: early(id) ? () => ({ w: pageW, h: pageH }) : undefined
+				// Every full-size window grows to the whole page, not only to the 16:9 stage, so in any other window shape it reaches all four
+				// borders instead of stopping at the bars (see AppEls.fit). The page screens are drawn over the whole page too, and the client's
+				// own screen (Settings) fills the whole window once it takes over: no pop between the two sizes.
+				fit: REAL_SCREEN[id] ? () => ({ w: pageW, h: pageH }) : undefined
 			};
 		launcher = new Launcher({
 			apps,
@@ -563,6 +588,7 @@
 			wpb: wpbEl,
 			wpd: wpdEl,
 			fill: fillEl,
+			stageFill: sfillEl,
 			clock: clockEl,
 			dock: dockEl,
 			slot: slotOf,
@@ -729,8 +755,12 @@
 >
 	<!-- The stage is a fixed 16:9 (1366x768) design that is scaled to fit, so any other window shape leaves room around it.
 	     This layer paints the same wallpaper (softly blurred) across the whole window so that room is never black. -->
-	<div class="fill" aria-hidden="true" bind:this={fillEl}>
+	<div class="fill" aria-hidden="true" bind:this={fillEl} style:--ex2={ex} style:--exx2={exx} style:--sc={scale}>
 		<div class="fw" style:background={bgv(p)}></div>
+		{#if bleed}
+			<!-- colour wallpaper: the same paint as the stage's, continued to the window edges (a box with the stage's centre and scale) -->
+			<div class="fsw"><div class="fs" style:background={bleed}></div></div>
+		{/if}
 		<div class="fd"></div>
 	</div>
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -738,9 +768,19 @@
 		class="stage"
 		bind:this={stageEl}
 		style:transform="scale({scale})"
+		style:--ex="{ex}"
+		style:--exx="{winOn || wide ? exx : 0}"
 		onpointerdown={onStageDown}
 		oncontextmenu={(e) => e.preventDefault()}
 	>
+		<!-- Backdrop source for the dock. The stage's clip-path makes it a "backdrop root": a backdrop-filter inside it can only blur what is
+		     painted INSIDE the stage, so the part of the dock that hangs below the wallpaper (taller windows) saw nothing and stayed clear.
+		     This is the same blurred wallpaper as .fill, painted inside the stage behind .scr over the room the clip reaches (--ex). -->
+		<div class="sfill" class:on={ex > 0 || (wide && exx > 0)} aria-hidden="true" bind:this={sfillEl}>
+			<div class="fw" style:background={bgv(p)}></div>
+			{#if bleed}<div class="fs in" style:background={bleed}></div>{/if}
+			<div class="fd"></div>
+		</div>
 		<div class="scr" bind:this={scrEl}>
 			<div class="wpg" bind:this={wpgEl}>
 				<div class="wp" bind:this={wpEl} style:background={bgv(p)} style:transform={crop(p) || undefined}></div>
@@ -751,32 +791,34 @@
 				<span class="tm" bind:this={tmEl} style={clockCss(p)}>{clockText}</span>
 				<div class="dt" style={dateCss(p)}>{DS}</div>
 			</div>
+		</div>
 
-			<div class="dock" bind:this={dockEl} style:left="{dockL}px" style:width="{dockW}px">
-				<i class="dsep" data-e={m ? undefined : ''} style:translate="{36 + n * 108}px 0"></i>
-				{#each IDS as id (id)}
-					{@const ps = drag?.id === id ? drag : pos[id]}
-					<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-					<div
-						class="ic s"
-						class:r={APPS[id].r}
-						class:tr={pos[id].tr}
-						class:lift={drag?.id === id}
-						class:off={appActive[id]}
-						data-k={id}
-						bind:this={iconEls[id]}
-						style:translate="{ps.x}px {ps.y}px"
-						style:--i={pos[id].i}
-						style:--jd={jig[id]?.d}
-						style:--jp={jig[id]?.p}
-						onclick={(e) => onIconClick(e, id)}
-					>
-						<div class="g">{@html dockGlyph[id]}</div>
-						<b class="rm" use:pressPhysics>&minus;</b>
-						{#if APPS[id].n}<span class="lbl">{APPS[id].n}</span>{/if}
-					</div>
-				{/each}
-			</div>
+		<!-- The dock is not part of .scr (which clips to the wallpaper): it is anchored to the bottom of the SCREEN, which in a window taller
+		     than 16:9 lies below the stage. The stage clip is widened by --ex for that (see .stage). -->
+		<div class="dock" bind:this={dockEl} style:left="{dockL}px" style:width="{dockW}px">
+			<i class="dsep" data-e={m ? undefined : ''} style:translate="{36 + n * 108}px 0"></i>
+			{#each IDS as id (id)}
+				{@const ps = drag?.id === id ? drag : pos[id]}
+				<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+				<div
+					class="ic s"
+					class:r={APPS[id].r}
+					class:tr={pos[id].tr}
+					class:lift={drag?.id === id}
+					class:off={appActive[id]}
+					data-k={id}
+					bind:this={iconEls[id]}
+					style:translate="{ps.x}px {ps.y}px"
+					style:--i={pos[id].i}
+					style:--jd={jig[id]?.d}
+					style:--jp={jig[id]?.p}
+					onclick={(e) => onIconClick(e, id)}
+				>
+					<div class="g">{@html dockGlyph[id]}</div>
+					<b class="rm" use:pressPhysics>&minus;</b>
+					{#if APPS[id].n}<span class="lbl">{APPS[id].n}</span>{/if}
+				</div>
+			{/each}
 		</div>
 
 		<div class="dsz">
@@ -847,12 +889,58 @@
 		pointer-events: none;
 		--u: 0; /* app-open dimming, driven by the launcher */
 	}
+	/* the in-stage copy of .fill (dock backdrop): only needed when the window is taller than 16:9 (--ex > 0) */
+	.sfill {
+		position: absolute;
+		left: calc(var(--exx, 0) * -1px);
+		right: calc(var(--exx, 0) * -1px);
+		top: calc(var(--ex, 0) * -1px);
+		bottom: calc(var(--ex, 0) * -1px);
+		/* BEHIND the editor's backdrop (#wbg) and its Customize / trash buttons (#wv1, both z-index -1 inside the stage): it used to be
+		   z-index auto, so in a taller window it was painted over them and they were invisible but still clickable */
+		z-index: -2;
+		overflow: hidden;
+		pointer-events: none;
+		--u: 0;
+		display: none;
+	}
+	.sfill.on {
+		display: block;
+	}
 	.fw {
 		position: absolute;
 		inset: -80px; /* bleed, so the blur never fades to black at the window edge */
 		filter: var(--vf, brightness(1)) blur(36px) saturate(1.2);
 		transition: filter 0.5s;
 		transform: translateZ(0);
+	}
+	/* A colour wallpaper has no photo to crop, so it is not limited to the 16:9 stage: .fs paints it again across the whole window, with the
+	   stage's own geometry (see fullBleed()), crisp and unblurred, so stage and room around it are one piece. .fsw is a box with the
+	   stage's centre and scale, .fs the (bigger) window-sized paint inside it. It is the same filter as .wp, and below .fd, so app dimming matches.
+	   The carousel (data-we 1) has its own dark backdrop and fades it out. */
+	.fsw {
+		position: absolute;
+		left: 50%;
+		top: 50%;
+		width: 1366px;
+		height: 768px;
+		margin: -384px 0 0 -683px;
+		transform: scale(var(--sc, 1));
+		pointer-events: none;
+	}
+	.fs {
+		position: absolute;
+		inset: calc(var(--ex2, 0) * -1px - 2px) calc(var(--exx2, 0) * -1px - 2px);
+		filter: var(--vf, brightness(1));
+		transition:
+			opacity 0.5s,
+			filter 0.5s;
+	}
+	.fs.in {
+		inset: 0;
+	}
+	.lb-menu[data-we='1'] .fs {
+		opacity: 0;
 	}
 	.fd {
 		position: absolute;
@@ -871,7 +959,14 @@
 		width: 1366px;
 		height: 768px;
 		margin: -384px 0 0 -683px;
-		overflow: hidden;
+		/* The clip reaches --ex above and below the stage: the room a taller window leaves there (the dock sits in the bottom part, and the app
+		   windows fly out of its icons). Done with clip-path (negative inset) because overflow-clip-margin is not honoured everywhere. With --ex = 0
+		   (a 16:9 or wider window) this clips exactly like overflow: hidden. The page itself (.lb-menu) clips at the window edge.
+		   Sideways it reaches --exx only while an app window is on screen (a wider window leaves bars left and right): the window grows over
+		   them instead of being cut off at the stage edge. At rest the stage keeps clipping at its own edge (the lock-screen editor's side
+		   cards must not show on the bars). */
+		overflow: visible;
+		clip-path: inset(calc(var(--ex, 0) * -1px) calc(var(--exx, 0) * -1px));
 		background: #3a3532;
 	}
 
@@ -896,7 +991,10 @@
 		inset: 0;
 		overflow: hidden;
 		will-change: transform;
-		box-shadow: var(--card-shadow);
+		/* the card shadow only exists while the screen is a card (--r, set by the editor); at full size it used to be clipped away by the stage */
+		box-shadow:
+			0 2px 6px rgba(0, 0, 0, calc(0.3 * var(--r, 0))),
+			0 20px 44px -10px rgba(0, 0, 0, calc(0.6 * var(--r, 0)));
 	}
 	.wpg {
 		position: absolute;
@@ -994,14 +1092,14 @@
 	.dock {
 		position: absolute;
 		left: 443px;
-		top: 628px;
+		top: calc(628px + var(--ex, 0) * 1px); /* bottom edge 8 above the bottom of the screen */
 		width: 480px;
 		height: 132px;
 		border-radius: 46px;
 		scale: var(--dks, 0.6);
 		transform-origin: 0 100%;
 		will-change: transform;
-		z-index: 5;
+		z-index: 2; /* over the wallpaper (.scr), under the editor's carousel (#car, 3) and the app windows */
 		transition:
 			left 0.4s var(--ease),
 			width 0.4s var(--ease),
@@ -1216,7 +1314,7 @@
 	.dsz {
 		position: absolute;
 		left: 50%;
-		top: calc(760px - 132px * var(--dks, 0.6) - 76px);
+		top: calc(760px + var(--ex, 0) * 1px - 132px * var(--dks, 0.6) - 76px);
 		width: 272px;
 		height: 44px;
 		margin-left: -136px;

@@ -1,4 +1,5 @@
 import { stage } from './stageMetrics.svelte';
+import { dbg } from './dbg'; // debug switches (lib/debugPanel.ts): inert unless one is turned on
 
 /**
  * Menu swipe animation: the "apps zoom in from the camera" physics, driving whole menus.
@@ -77,7 +78,7 @@ export const DEFAULT_SWIPE_CONFIG: SwipeConfig = {
   closeSnapRate: 44,
   spread: 0.205,
   closeSpeed: 0.8,
-  maxSize: 2
+  maxSize: 1.3
 };
 
 interface Item {
@@ -166,7 +167,7 @@ export class MenuSwipe {
   /** ms an opening from rest needs until every item is exactly in its place (for holding back expensive effects) */
   get settleMs(): number {
     if (this.layoutQueued) this.layout();
-    return (this.tEnd / this.cfg.speed) * 1000;
+    return (this.tEnd / this.cfg.speed / dbg.speed) * 1000;
   }
 
   /** called once an animation has run to its end; returns an unsubscribe function */
@@ -272,8 +273,11 @@ export class MenuSwipe {
     if (this.reachFloor > 0) {
       dmax = Math.max(dmax, this.reachFloor * Math.hypot(stage.w / 2, stage.h / 2));
     }
-    const { spread, ripple, stretch, corner, maxSize, bounce } = this.cfg;
+    const { spread, ripple, stretch, corner, bounce } = this.cfg;
+    const maxSize = dbg.maxSize ?? this.cfg.maxSize; // debug switch: a smaller zoom cap
     const vh = stage.h > 0 ? stage.h : 1080;
+    let layerPx = 0; // debug read-out: device pixels of the item layers at the start of the swipe
+    const k = (stage.s > 0 ? stage.s : 1) * (typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1);
     for (const a of this.items) {
       const side = Math.max(a.el.offsetWidth, a.el.offsetHeight, 1);
       a.zoom = maxSize > 0 && bounce > 0 ? Math.max(0.02, Math.min(1, (maxSize * vh / side - 1) / bounce)) : 1;
@@ -281,7 +285,10 @@ export class MenuSwipe {
       a.delay = spread * Math.pow(dn, ripple);
       a.te = 1 / (1 + stretch * dn);
       a.amp = 1 + corner * dn * dn; // outer menus squeeze in further before relaxing out
+      const big = 1 + bounce * a.zoom + (dbg.dip ?? this.cfg.dip) * a.amp; // largest scale at the start: the zoom-in plus the first push of the dip
+      layerPx += a.el.offsetWidth * big * a.el.offsetHeight * big * k * k;
     }
+    dbg.raster.set(this, (layerPx * 4) / 1048576);
     // when the animation is fully settled (opening) / already visibly moving (start of reverse)
     this.tEnd = this.tRev = 0;
     for (let x = 0; x < 4; x += 0.01) {
@@ -310,6 +317,7 @@ export class MenuSwipe {
     this.ro?.disconnect();
     this.items.clear();
     this.settleCbs.clear();
+    dbg.raster.delete(this);
   }
 
   // ---- internals ----
@@ -321,7 +329,7 @@ export class MenuSwipe {
     if (tau < 0) return null;
     const x = tau * a.te;
     const sp = Math.exp(-c.zeta * c.omega * x) * (Math.cos(this.wd * x) + this.zw * Math.sin(this.wd * x));
-    const s = 1 + c.bounce * a.zoom * Math.exp(-(c.closeSnapRate + (c.snapRate - c.closeSnapRate) * f) * tau) + f * c.dip * a.amp * sp;
+    const s = 1 + c.bounce * a.zoom * Math.exp(-(c.closeSnapRate + (c.snapRate - c.closeSnapRate) * f) * tau) + f * (dbg.dip ?? c.dip) * a.amp * sp;
     return tau > 0.25 && Math.abs(s - 1) < 0.0006 ? 1 : s;
   }
 
@@ -357,13 +365,30 @@ export class MenuSwipe {
    * Nested hints count too: with only the item's own hint removed the text inside its `.list` was still .32 off, with `data-dip` it is 0.000.
    */
   private layer(a: Item, on: boolean): void {
+    // debug switches (lib/dbg.ts), only when turned on in the panel: never a hint / always the hint, whatever the scale does
+    if (dbg.flags.has('noHint')) {
+      if (a.wc !== false) {
+        a.wc = false;
+        a.el.style.willChange = '';
+        a.el.removeAttribute('data-dip');
+      }
+      return;
+    }
+    if (dbg.flags.has('holdHint')) {
+      if (a.wc !== true) {
+        a.wc = true;
+        a.el.style.willChange = 'transform';
+        a.el.removeAttribute('data-dip');
+      }
+      return;
+    }
     if (a.wc === on) return;
     a.wc = on;
     a.el.style.willChange = on ? 'transform' : '';
     // the item's CHILDREN have the same problem (Panel's `.list`, where the module names are, has its own `will-change: transform`):
     // a nested hint is just as much a "never below 1x" layer. `[data-dip]` switches every descendant's hint off (rule in ClickGuiRoute.svelte).
     if (on) a.el.removeAttribute('data-dip');
-    else a.el.setAttribute('data-dip', '');
+    else if (!dbg.flags.has('keepKids')) a.el.setAttribute('data-dip', '');
   }
 
   private render(): void {
@@ -378,6 +403,7 @@ export class MenuSwipe {
         continue;
       }
       if (this.offW > 0) s += a.off * this.offW; // hides the jump to the fly-out start
+      if (dbg.flags.has('noScale')) s = 1; // debug switch: the items only fade, they do not zoom
       a.el.style.visibility = 'visible';
       this.layer(a, s >= 1);
       this.fade(a, String(Math.min(1, 0.35 + (this.t - a.delay) / 0.03)));
@@ -392,7 +418,7 @@ export class MenuSwipe {
   private tick = (now: number): void => {
     this.raf = 0;
     const c = this.cfg;
-    const dt = Math.min(0.033, Math.max(0.001, (now - this.last) / 1000));
+    const dt = Math.min(0.033, Math.max(0.001, (now - this.last) / 1000)) * dbg.speed;
     this.last = now;
 
     // closing is a straight fly-out (no inward pull): fade the bounce out; bring it back when opening

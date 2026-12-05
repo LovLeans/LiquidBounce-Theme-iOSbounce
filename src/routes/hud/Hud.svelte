@@ -100,8 +100,8 @@
     // The client has to hear what the layout says is on (it hides the vanilla hotbar, effect icons, scoreboard by its own state): both
     // lists it gave, again when the layout changes (the user removed / added something, or the stored layout arrived after the lists).
     let lastRead: HudComponent[] = [];
-    $: syncClientToLayout(lastRead, $frozenLayout);
-    $: syncClientToLayout(themeComponents, $frozenLayout);
+    $: syncClientToLayout(lastRead, $frozenLayout, $positions);
+    $: syncClientToLayout(themeComponents, $frozenLayout, $positions);
 
     $: keyedComponents = componentKeys(renderedComponents).map((key, i) => ({key, c: renderedComponents[i]}));
 

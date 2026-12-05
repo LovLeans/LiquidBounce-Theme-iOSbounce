@@ -221,10 +221,24 @@ through `--in` (`fadeVar`), never through `opacity` (see below).
   * The demo's controller wrote `transform = ''` whenever the scale was within 1e-4 of 1, which flips every few frames while the spring rings out. With glass
     inside, Chromium can lose the item's own compositing layer. It writes an identity transform at rest once an item has animated.
   * A 224 x 660 px window zoomed 17x is 3800 x 11000 css px (22000 device px on a retina screen), past the GPU's texture limit: the window lost its glass, border
-    and header while it flew (only its list stayed). `maxSize` (default 2) limits an item's zoom-in so that its larger side is at most 2 viewport heights:
-    a pill still zooms ~8x, an expanded window ~3x.
+    and header while it flew (only its list stayed). `maxSize` (default 1.3) limits an item's zoom-in so that its larger side is at most 1.3 viewport heights.
+    Tested live with the debug panel: the original `layer()` toggle + a cap of 1.5 or 0.8 was flicker-free (1.3 is in between, picked by eye). With the old cap of 2 the
+    tab-switch flickers a little; holding `will-change` for the whole swipe and removing the dip below 1x were both worse (they flicker in other ways),
+    so do not "fix" the toggle.
   * Without `will-change: transform` the browser draws every item again at a new scale each frame (the text of a whole window, ~100 backdrop blurs); a frame that is
     not ready shows the glass without its content: blank purple slabs where the tab bar / search bar should be. With it the item is drawn once and the bitmap is scaled.
+  * **Nothing that is rewritten every frame may sit INSIDE a `backdrop-filter` element.** The tab bar's pill engine (components/pillTabs.ts) rewrites
+    two clip-paths (a `path(evenodd, ...)` on the real labels, an `inset(... round)` on the highlighted copies), the copies' transforms and the
+    pill's size every frame while it springs (~0.85 s after a release: the swell spring rings down to .002). With the blur on the bar itself
+    (`nav.cg-glass`) that made the whole bar drop out for single frames, strobe, or vanish for ~0.5 s; it was seen in a recording with NO window
+    moving at all, only the pill being dragged. So the glass of the tab bar is an empty sibling underlay (`i.glass.cg-glass`, first child of `.sw`,
+    z-index -1), and the animated parts are plain siblings above it. Same rule as for the search results (blur 0 inside the glass).
+  * **Tried and rejected: never toggling `will-change` on the swipe items (and dropping the `data-dip` rule).** In recordings of a tab switch back to the
+    ClickGUI the original code shows a 1-2 frame glitch ~10-14 frames into the swipe (a window's glass drawn as a hard-edged square rectangle, another
+    window without its rows; that is where the windows nearest the centre first dip below 1x and `layer()` drops the hint). Removing the toggle
+    made that go away, but then the tab labels and the windows' rows dropped out on every second frame for ~17-20 frames in the tail of the swipe
+    (0.4 - 0.7 s in), which is much worse. Measured by counting the tab labels' bright pixels per frame: original 1 dropout, no-toggle 7 and ~19.
+    Do not repeat it without a better idea for the tail.
 * The slots are styled with `style:` directives, not a `style="..."` string: Svelte would overwrite what the swipe writes (`transform`, `--in`) on every drag.
 * Fade = the CSS variable `--in` (0..1, registered with `CSS.registerProperty` in `ClickGui.svelte`). The swipe writes it on every slot (`fadeVar`). The glass,
   border, content and edge-blur layers of a window each read it. **Do not put `opacity` on `.slot` / `.panel`**: Chromium stops the glass
@@ -299,7 +313,8 @@ through `--in` (`fadeVar`), never through `opacity` (see below).
 
 * **Scaling (any resolution, 4K included).** The whole app (ClickGUI windows, search bar, tab bar, HUD Editor pieces, Settings page) is laid out in a
   1920x1080 design space and scaled to the window and to the user's GUI scale, exactly like the iOS menus (singleplayer, multiplayer, ...: `routes/menu/ios/IosStage.svelte`,
-  `guiScale.svelte.ts`, so the GUI scale of the main menu's settings app applies here too).
+  `guiScale.svelte.ts`). The ClickGUI has its **own** GUI scale (`clickGuiScale`, storage key `clickgui-gui-scale`, the gear next to the tab bar,
+  `<IosSettings scope="clickgui">`); the iOS menus keep theirs (`guiScale`, key `ios-gui-scale`). Changing one never changes the other.
   * `lib/stageMetrics.svelte.ts` holds the numbers: `stage.s` (real px per design px), `stage.w` / `stage.h` (the window in design px). `lib/Stage.svelte` is the
     layer: `scale(stage.s)` on a box of `stage.w x stage.h`. Inside a layer `position: fixed; inset: 0` is the whole window and `--stage-w` / `--stage-h`
     replace `vw` / `vh`. Pointer positions are real pixels: divide movements by `stage.s` (see `Panel.svelte`).
@@ -308,3 +323,23 @@ through `--in` (`fadeVar`), never through `opacity` (see below).
     the Add Component pill / menu, the anchor zones and guides, and the popover over each component (`--pop-k` = app scale / HUD zoom, set on `.hud-editor`).
   * Window positions are in design pixels now, so the layout is the same at 1080p and 4K. The storage key is `liquidbounce-ios-clickgui-s1` (positions saved in
     real pixels by the old unscaled version are not reused). A saved window that is outside the screen (smaller window, bigger GUI scale) is pulled back in when the GUI is built.
+
+## Flicker debug panel (temporary)
+
+A panel in the bottom-left corner of the ClickGUI (lib/debugPanel.ts, switches in lib/dbg.ts) for finding what makes the tab switch flicker, live,
+without recording a video per idea. With no switch on, the GUI behaves exactly like without the panel. To remove it: set `DEBUG_FX = false` in
+lib/dbg.ts (or delete the three lines in ClickGuiRoute.svelte, `lib/debugPanel.ts`, `lib/dbg.ts` and the `dbg` lines in lib/menuSwipe.ts).
+
+* **Meter**: fps, the worst frame of the last ~2 s, and the number of frames slower than 25 ms since "reset".
+* **Replay**: `to Settings` / `to HUD Editor` / `to ClickGUI` switch the tab from the panel; `loop` alternates ClickGUI / Settings every 2-6 s.
+* **Slow motion**: the swipe at 1/2, 1/4, 1/10 speed (the blurs still come back only when it has settled).
+* **Swipe physics**: `zoom cap` (how big an item may start, in screen heights; the configured `maxSize` is 1.3) and `dip` (the undershoot below 1x; off = the
+  scale never crosses 1.0, so `layer()` never toggles). `Presets` set a whole combination in one click. The meter shows the estimated size of the item
+  layers at the start of a swipe (design size x start scale x stage scale x device pixel ratio, 4 bytes per pixel): the hypothesis being tested is that
+  rasterising those big layers is what makes tiles / layers drop out, which would explain why blurs, masks, shadows etc. make no difference.
+* **Switches**: window code (`Hold will-change`, `No will-change on windows`, `Keep children's hints`, `No zoom`), each group of backdrop blurs
+  (window glass, edge strips, Settings glass, tab bar, search bar, all), masks, shadows, filters, the pill's clip-path, `will-change` of the lists / of
+  everything, CSS animations, the Settings window.
+* **Tally**: press `FLICKER!` whenever you see it. It is counted against the swipes played (by the replay buttons) with the *current* switches, per
+  combination, so two setups can be compared with numbers (`2/10` = seen on 2 of 10 swipes). Kept across reopening the GUI.
+

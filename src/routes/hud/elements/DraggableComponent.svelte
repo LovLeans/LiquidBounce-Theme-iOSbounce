@@ -33,6 +33,7 @@
     export let animateIn = true;
     // the popover shown over the component in the HUD editor (the iOS GUI passes its own); nothing when not given
     export let settingsComponent: any = undefined;
+    // the HUD is drawn at Minecraft's GUI scale times this (see Hud.svelte); every screen <-> HUD pixel conversion below uses the product
 
     let scaleFactor = 2;
     let element: HTMLElement | undefined;

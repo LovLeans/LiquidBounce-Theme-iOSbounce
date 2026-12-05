@@ -81,6 +81,8 @@ export interface LauncherOpts {
 	wpd: HTMLElement;
 	/** ambient wallpaper that fills the window around the 16:9 stage; it follows the same dimming (--u: 0 .. 1) */
 	fill?: HTMLElement;
+	/** the same ambient wallpaper painted inside the stage (backdrop for the dock's frosted glass); same dimming */
+	stageFill?: HTMLElement;
 	clock: HTMLElement;
 	dock: HTMLElement;
 	/** where the icon currently sits, in stage units */
@@ -122,6 +124,11 @@ export class Launcher {
 		for (const [id, el] of Object.entries(o.apps)) {
 			this.apps[id] = { ...el, id, ch: mkch(), isOpen: false, active: false, opened: false, bf: '' };
 		}
+	}
+
+	/** how far the dock slides down to leave the screen: its own height (it gets taller with the dock size) plus the gap and the shadow */
+	private get slide() {
+		return Math.max(160, 132 * this.o.dks() + 28);
 	}
 
 	private get isz() {
@@ -213,7 +220,7 @@ export class Launcher {
 			this.o.setActive(id, true);
 			Object.assign(c.cx, { x: s.cx, v: 0 });
 			Object.assign(c.op, { x: 1, v: 0 });
-			Object.assign(c.cy, { x: s.cy + 160 * cl(this.dk.x, 0, 1), v: -500 });
+			Object.assign(c.cy, { x: s.cy + this.slide * cl(this.dk.x, 0, 1), v: -500 });
 			Object.assign(c.w, { x: this.isz, v: 2200 });
 			Object.assign(c.h, { x: this.isz, v: 1900 });
 			Object.assign(c.m, { x: 0, v: 0 });
@@ -380,7 +387,7 @@ export class Launcher {
 
 	// the background "blur" is a pre-blurred layer fading in + a black dim layer: compositor-only, no per-frame filter
 	private renderG() {
-		const { wpg, wpb, wpd, fill, dock, clock } = this.o;
+		const { wpg, wpb, wpd, fill, stageFill, dock, clock } = this.o;
 		const u = cl(this.bg.x, 0, 1);
 		const on = u > 0.001;
 		wpg.style.transform = on ? `scale(${1 + 0.07 * u})` : '';
@@ -393,7 +400,8 @@ export class Launcher {
 		wpb.style.scale = on ? String(1 + 0.08 * bo) : '';
 		wpd.style.opacity = String(0.26 * u);
 		fill?.style.setProperty('--u', u.toFixed(3));
-		dock.style.transform = `translateY(${(160 / this.o.dks()) * cl(this.dk.x, 0, 1)}px)`;
+		stageFill?.style.setProperty('--u', u.toFixed(3));
+		dock.style.transform = `translateY(${(this.slide / this.o.dks()) * cl(this.dk.x, 0, 1)}px)`;
 		clock.style.opacity = String(1 - u);
 		clock.style.transform = `scale(${1 - 0.08 * u})`;
 		const cf = u > 0.02 && u < 0.98 ? `blur(${(18 * Math.min(1, u * 1.6)).toFixed(1)}px)` : '';
@@ -431,7 +439,7 @@ export class Launcher {
 		for (const g of [this.bg, this.dk]) if (!step(g)) rest = false;
 
 		const dkx = cl(this.dk.x, 0, 1);
-		const dd = 160 * (dkx - this.pdk);
+		const dd = this.slide * (dkx - this.pdk);
 		this.pdk = dkx;
 
 		for (const a of Object.values(this.apps)) {
@@ -439,7 +447,7 @@ export class Launcher {
 			if (!a.isOpen) {
 				// a closing window keeps aiming at its icon while the dock slides back up
 				a.ch.cy.x += dd * (1 - sm(0.05, 0.45, cl(a.ch.m.x, 0, 1)));
-				a.ch.cy.t = this.o.slot(a.id).cy + 160 * dkx;
+				a.ch.cy.t = this.o.slot(a.id).cy + this.slide * dkx;
 			}
 			let settled = true;
 			for (const q of Object.values(a.ch)) if (!step(q)) settled = false;

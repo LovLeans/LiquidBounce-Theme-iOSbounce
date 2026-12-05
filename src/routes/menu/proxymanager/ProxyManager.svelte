@@ -4,9 +4,10 @@
     [Connect][Disconnect][Add Proxy][Add Clipboard][Random] / [Favorite][Edit][Check][Delete][Back][settings app]
     (snapped to the bottom).
 
-    Drop-in replacement for src/routes/menu/proxymanager/ProxyManager.svelte. The Add / Edit dialogs are the default
-    theme's own modals, unchanged. Results (connected, check failed, ...) are shown in a small banner here, because
-    this screen has no <Menu> header (and so no notifications) around it any more.
+    Drop-in replacement for src/routes/menu/proxymanager/ProxyManager.svelte. Add Proxy and Edit open as windows that grow out
+    of their own button, like Add Server / Edit on the multiplayer screen (see ios/IosDialog.svelte). Results (connected, check
+    failed, ...) are shown in a small banner here, because this screen has no <Menu> header (and so no notifications) around it
+    any more.
 -->
 <script lang="ts">
     import {onDestroy, onMount} from "svelte";
@@ -57,10 +58,14 @@
     let scroller = $state<SmoothScroll>();
     let rowElements: Record<number, HTMLElement | undefined> = $state({});
 
-    let addVisible = $state(false);
-    let editVisible = $state(false);
+    // The dialogs: windows that grow out of the button that opens them (same as Multiplayer). While one is shrinking back into its
+    // button it takes no clicks any more, and it is already possible to open it again.
+    type DialogKind = "add" | "edit";
+    type DialogState = "closed" | "open" | "closing";
+    let dialogs: Record<DialogKind, DialogState> = $state({add: "closed", edit: "closed"});
+    let dialogButtons: Record<DialogKind, HTMLElement | undefined> = $state({add: undefined, edit: undefined});
+    // The proxy the Edit window was opened for (the list may be reloaded behind it).
     let editTarget = $state<Proxy | null>(null);
-    let editSeq = $state(0); // a fresh edit dialog per proxy: it reads its fields once, when it is created
 
     let toast = $state({text: "", error: false, open: false});
 
@@ -233,11 +238,34 @@
         }
     }
 
-    function edit() {
-        if (selected) {
-            editTarget = selected;
-            editSeq++;
-            editVisible = true;
+    function openDialog(kind: DialogKind) {
+        if (dialogs[kind] !== "closed") {
+            return;
+        }
+
+        if (kind === "edit") {
+            if (!selected) {
+                return;
+            }
+            editTarget = $state.snapshot(selected) as Proxy;
+        }
+
+        dialogs[kind] = "open";
+    }
+
+    function dialogClosing(kind: DialogKind) {
+        dialogs[kind] = "closing";
+    }
+
+    // a press on the shrinking window turned it around: it is open again
+    function dialogReopened(kind: DialogKind) {
+        dialogs[kind] = "open";
+    }
+
+    function dialogClosed(kind: DialogKind) {
+        dialogs[kind] = "closed";
+        if (kind === "edit") {
+            editTarget = null;
         }
     }
 
@@ -279,7 +307,8 @@
     }
 
     function onKeyDown(e: KeyboardEvent) {
-        if (addVisible || editVisible) {
+        // A window that is shrinking away no longer owns the keyboard.
+        if (Object.values(dialogs).includes("open")) {
             return;
         }
 
@@ -300,24 +329,6 @@
 </script>
 
 <svelte:window onkeydown={onKeyDown}/>
-
-<!-- Modals are position: fixed, so they live outside the (scaled) stage. -->
-<AddProxyModal bind:visible={addVisible}/>
-{#if editTarget}
-    {#key editSeq}
-        <EditProxyModal bind:visible={editVisible}
-                        id={editTarget.id}
-                        host={editTarget.host}
-                        port={editTarget.port}
-                        proxyType={editTarget.type}
-                        forwardAuthentication={editTarget.forwardAuthentication}
-                        proxyResourcePacks={editTarget.proxyResourcePacks}
-                        proxyDns={editTarget.proxyDns}
-                        username={editTarget.credentials?.username ?? ""}
-                        password={editTarget.credentials?.password ?? ""}
-                        requiresAuthentication={editTarget.credentials !== undefined}/>
-    {/key}
-{/if}
 
 <IosScreen>
     <IosSearch bind:value={query} label="Search proxies" placeholder="Search proxies"/>
@@ -396,7 +407,7 @@
                 Connect
             </IosButton>
             <IosButton disabled={currentId === null} onclick={disconnect}>Disconnect</IosButton>
-            <IosButton onclick={() => (addVisible = true)}>Add Proxy</IosButton>
+            <IosButton bind:element={dialogButtons.add} onclick={() => openDialog("add")}>Add Proxy</IosButton>
             <IosButton onclick={fromClipboard}>Clipboard</IosButton>
             <IosButton disabled={visible.length === 0} onclick={connectRandom}>Random</IosButton>
         </IosButtonGrid>
@@ -405,7 +416,7 @@
             <IosButton disabled={!selected} onclick={() => toggleFavorite()}>
                 {selected?.favorite ? "Unfavorite" : "Favorite"}
             </IosButton>
-            <IosButton disabled={!selected} onclick={edit}>Edit</IosButton>
+            <IosButton bind:element={dialogButtons.edit} disabled={!selected} onclick={() => openDialog("edit")}>Edit</IosButton>
             <IosButton disabled={!selected} onclick={check}>Check</IosButton>
             <IosButton variant="danger" disabled={!selected} onclick={remove}>
                 {armedDelete ? "Confirm" : "Delete"}
@@ -414,6 +425,29 @@
             <IosSettings/>
         </IosButtonGrid>
     </div>
+
+    {#if dialogs.add !== "closed"}
+        <AddProxyModal anchor={() => dialogButtons.add}
+                       onclosing={() => dialogClosing("add")}
+                       onreopening={() => dialogReopened("add")}
+                       onclosed={() => dialogClosed("add")}/>
+    {/if}
+    {#if dialogs.edit !== "closed" && editTarget}
+        <EditProxyModal anchor={() => dialogButtons.edit}
+                        id={editTarget.id}
+                        host={editTarget.host}
+                        port={editTarget.port}
+                        proxyType={editTarget.type}
+                        forwardAuthentication={editTarget.forwardAuthentication}
+                        proxyResourcePacks={editTarget.proxyResourcePacks}
+                        proxyDns={editTarget.proxyDns}
+                        username={editTarget.credentials?.username ?? ""}
+                        password={editTarget.credentials?.password ?? ""}
+                        requiresAuthentication={editTarget.credentials !== undefined}
+                        onclosing={() => dialogClosing("edit")}
+                        onreopening={() => dialogReopened("edit")}
+                        onclosed={() => dialogClosed("edit")}/>
+    {/if}
 
     <IosToast title="ProxyManager" text={toast.text} error={toast.error} open={toast.open}/>
 </IosScreen>

@@ -115,6 +115,16 @@ const durl = (d: string | null | undefined) => {
 };
 const imgUrl = (id: string) => IMG[id] || (IMG[id] = durl(LB.storage.get<string>('lb.img.' + id)));
 
+/**
+ * What a stored photo ('img:<id>') is: the built-in preset whose picture it holds byte for byte (an older build saved the presets as
+ * inline photos, which load() turns into photos), if any, and the size of the stored picture in characters (a fingerprint).
+ */
+export function photoInfo(wp: string): { preset?: string; chars: number } {
+	const d = wp.startsWith('img:') ? LB.storage.get<string>('lb.img.' + wp.slice(4)) : null;
+	if (typeof d !== 'string') return { chars: 0 };
+	return { preset: PRESETS.find((x) => x.url === d)?.id, chars: d.length };
+}
+
 function load(): WallState {
 	const saved = LB.storage.get<Partial<WallState>>('lb.wall') || {};
 	const W = { p: DEFP(), cur: 0, ic: { ...ICD }, fav: [] as string[], ...saved } as WallState;
@@ -202,6 +212,75 @@ export const bgv = (p: LockScreen) =>
 		: p.wp.startsWith('img:')
 			? `url("${imgUrl(p.wp.slice(4))}")`
 			: p.wp) + ' center/cover';
+
+/** a colour wallpaper (solid or gradient) is the only kind that can be painted over the whole window, not just the 16:9 stage */
+export const isColor = (p: LockScreen) => !p.wp.startsWith('pre:') && !p.wp.startsWith('img:');
+
+const splitTop = (s: string) => {
+	const out: string[] = [];
+	let d = 0;
+	let cur = '';
+	for (const ch of s) {
+		if (ch === '(') d++;
+		else if (ch === ')') d--;
+		if (ch === ',' && d === 0) {
+			out.push(cur.trim());
+			cur = '';
+		} else cur += ch;
+	}
+	if (cur.trim()) out.push(cur.trim());
+	return out;
+};
+
+/**
+ * A colour wallpaper as a background for a box that is bigger than the stage but has the same centre (the whole window).
+ * A plain `linear-gradient(...)` would stretch to the bigger box, so the stage and the room around it would not match. The colour stops are
+ * therefore re-written in px from the box centre, with the angle and the length the gradient has on the 1366x768 stage: the stage part is
+ * identical and everything beyond the first / last stop keeps that colour. '' for a photo, a built-in wallpaper or anything this cannot reproduce.
+ */
+export function fullBleed(p: LockScreen): string {
+	if (!isColor(p)) return '';
+	const w = p.wp.trim();
+	if (/^(#[0-9a-f]{3,8}|rgba?\(|hsla?\()/i.test(w)) return w; // solid colour: same everywhere
+	const m = /^linear-gradient\((.*)\)$/is.exec(w);
+	if (!m) return '';
+	const parts = splitTop(m[1]);
+	let ang = 180;
+	const a = /^(-?\d*\.?\d+)deg$/i.exec(parts[0] ?? '');
+	if (a) {
+		ang = +a[1];
+		parts.shift();
+	} else if (/^to\s/i.test(parts[0] ?? '')) {
+		const dir: Record<string, number> = { 'to top': 0, 'to right': 90, 'to bottom': 180, 'to left': 270 };
+		const d = dir[parts[0].toLowerCase().replace(/\s+/g, ' ')];
+		if (d === undefined) return '';
+		ang = d;
+		parts.shift();
+	}
+	if (parts.length < 2) return '';
+	const stops = parts.map((s) => {
+		const q = /^(.*?)\s+(-?\d*\.?\d+)%$/s.exec(s);
+		return { c: q ? q[1] : s, t: q ? +q[2] : NaN };
+	});
+	if (stops.some((s) => !s.c)) return '';
+	if (Number.isNaN(stops[0].t)) stops[0].t = 0;
+	if (Number.isNaN(stops[stops.length - 1].t)) stops[stops.length - 1].t = 100;
+	for (let i = 1; i < stops.length - 1; i++) {
+		if (!Number.isNaN(stops[i].t)) continue;
+		let j = i;
+		while (Number.isNaN(stops[j].t)) j++;
+		for (let k = i; k < j; k++) stops[k].t = stops[i - 1].t + ((stops[j].t - stops[i - 1].t) * (k - i + 1)) / (j - i + 1);
+		i = j;
+	}
+	const r = (ang * Math.PI) / 180;
+	const L = Math.abs(1366 * Math.sin(r)) + Math.abs(768 * Math.cos(r));
+	let prev = -Infinity;
+	const px = stops.map((s) => {
+		prev = Math.max(prev, s.t);
+		return `${s.c} calc(50% + ${(((prev - 50) / 100) * L).toFixed(2)}px)`;
+	});
+	return `linear-gradient(${ang}deg,${px.join(',')})`;
+}
 
 /** no wallpaper re-crops itself any more (that was only for the old built-in photo); kept so callers stay as they are */
 export const crop = (_p: LockScreen) => '';

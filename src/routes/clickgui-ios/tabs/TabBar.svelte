@@ -4,6 +4,9 @@
   closed in game (`shown`, swipe animation: lib/menuSwipe.ts). It stays while the windows leave on a tab switch, so it has its own
   controller (made by ClickGuiRoute, which also hands the windows' one to it as `reach`) and does nothing when the GUI is carried
   by a dock window.
+  To the right of the bar sits a round glass button (IosSettings, variant "circle") that raises the GUI scale slider, the same one the
+  singleplayer / multiplayer screens have. It is its own swipe item (it flies in and out with the bar), and it is laid out in the same scaled
+  stage, so it follows the GUI scale too; the sheet it opens is moved out of the stage (it keeps one size while the scale changes).
   The motion lives in components/pillTabs.ts (see the header there): `.tl` holds the real buttons, `.fg` a same-layout copy of the
   labels that is clipped to the pill (the text inside the pill).
 -->
@@ -11,6 +14,7 @@
   import { onMount, untrack } from 'svelte';
   import { createPill } from '../../../components/pillTabs';
   import { fx } from '../../menu/title/main-menu/overlayfx';
+  import IosSettings from '../../menu/ios/IosSettings.svelte';
 
   let { tabs, active = $bindable(0), shown = true, swipe } = $props();
 
@@ -85,7 +89,12 @@
 
 <!-- `.sw` is the item that flies; it only positions (the swipe writes a `transform` on it) -->
 <div class="sw" inert={!(appear && shown)} style:--n={tabs.length} use:swipe.item>
-<nav class="tabs cg-glass" role="tablist" aria-label="ClickGUI pages" bind:this={track}>
+<!-- The glass (backdrop blur, tint, stroke) is its own layer BEHIND the bar, not the bar itself. The pill engine rewrites two clip-paths and the
+     labels' transforms every frame, and anything like that INSIDE a `backdrop-filter` element makes the whole bar drop out for single frames
+     (and, while the pill springs, for many). With the blur on a sibling, nothing animated is nested in it. It is a child of `.sw` (no border,
+     no padding), so it covers exactly the box the bar itself used to have, whatever the device pixel ratio does to the .5px stroke. -->
+<i class="glass cg-glass" aria-hidden="true"></i>
+<nav class="tabs" role="tablist" aria-label="ClickGUI pages" bind:this={track}>
   <i class="thumb" class:off={!ready} bind:this={lens}></i>
   <div class="tl" bind:this={tl}>
     {#each tabs as t, i (t)}
@@ -104,10 +113,19 @@
 </nav>
 </div>
 
+<!-- the GUI scale button: its own item of the swipe, 10px right of the bar, as tall as the bar -->
+<div class="sw sg" inert={!(appear && shown)} style:--n={tabs.length} use:swipe.item>
+  <IosSettings variant="circle" scope="clickgui" shown={appear && shown} />
+</div>
+
 <style>
   /* centred without a transform: left 50% and a negative margin of half the width */
   .sw { position: fixed; left: 50%; top: 14px; z-index: 100001; pointer-events: auto; /* its scaled layer (ClickGuiRoute) is passthrough */ width: calc(var(--n) * 96px + 8px); margin-left: calc(var(--n) * -48px - 4px); }
-  .tabs { position: relative; width: 100%; padding: 4px; box-sizing: border-box; border-radius: 18px; user-select: none; touch-action: pan-y; }
+  .sw.sg { width: 39px; height: 39px; margin-left: calc(var(--n) * 48px + 4px + 10px); }
+  /* the transparent border is the .5px glass stroke the bar used to have: it is kept (it snaps to device pixels exactly like the glass'es own) so the labels sit where they always did */
+  .tabs { position: relative; width: 100%; padding: 4px; box-sizing: border-box; border: .5px solid transparent; border-radius: 18px; user-select: none; touch-action: pan-y; }
+  /* z-index -1 inside `.sw` (a stacking context): below the bar */
+  .glass { position: absolute; inset: 0; z-index: -1; border-radius: 18px; pointer-events: none; }
   .tl, .fg { display: grid; grid-template-columns: repeat(var(--n), 1fr); }
   /* a copy of the labels with the same grid, clipped to the pill by the engine */
   .fg { position: absolute; inset: 0; padding: 4px; box-sizing: border-box; pointer-events: none; visibility: hidden; }
