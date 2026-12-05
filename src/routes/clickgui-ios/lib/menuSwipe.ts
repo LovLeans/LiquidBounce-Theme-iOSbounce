@@ -78,7 +78,7 @@ export const DEFAULT_SWIPE_CONFIG: SwipeConfig = {
   closeSnapRate: 44,
   spread: 0.205,
   closeSpeed: 0.8,
-  maxSize: 1.3
+  maxSize: 1
 };
 
 interface Item {

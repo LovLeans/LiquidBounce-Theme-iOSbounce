@@ -221,8 +221,8 @@ through `--in` (`fadeVar`), never through `opacity` (see below).
   * The demo's controller wrote `transform = ''` whenever the scale was within 1e-4 of 1, which flips every few frames while the spring rings out. With glass
     inside, Chromium can lose the item's own compositing layer. It writes an identity transform at rest once an item has animated.
   * A 224 x 660 px window zoomed 17x is 3800 x 11000 css px (22000 device px on a retina screen), past the GPU's texture limit: the window lost its glass, border
-    and header while it flew (only its list stayed). `maxSize` (default 1.3) limits an item's zoom-in so that its larger side is at most 1.3 viewport heights.
-    Tested live with the debug panel: the original `layer()` toggle + a cap of 1.5 or 0.8 was flicker-free (1.3 is in between, picked by eye). With the old cap of 2 the
+    and header while it flew (only its list stayed). `maxSize` (default 1) limits an item's zoom-in so that its larger side is at most 1 viewport height.
+    Tested live with the debug panel: the original `layer()` toggle + a cap of 1.5 or 0.8 was flicker-free (the default is now 1, in between, picked by eye). With the old cap of 2 the
     tab-switch flickers a little; holding `will-change` for the whole swipe and removing the dip below 1x were both worse (they flicker in other ways),
     so do not "fix" the toggle.
   * Without `will-change: transform` the browser draws every item again at a new scale each frame (the text of a whole window, ~100 backdrop blurs); a frame that is
@@ -333,7 +333,7 @@ lib/dbg.ts (or delete the three lines in ClickGuiRoute.svelte, `lib/debugPanel.t
 * **Meter**: fps, the worst frame of the last ~2 s, and the number of frames slower than 25 ms since "reset".
 * **Replay**: `to Settings` / `to HUD Editor` / `to ClickGUI` switch the tab from the panel; `loop` alternates ClickGUI / Settings every 2-6 s.
 * **Slow motion**: the swipe at 1/2, 1/4, 1/10 speed (the blurs still come back only when it has settled).
-* **Swipe physics**: `zoom cap` (how big an item may start, in screen heights; the configured `maxSize` is 1.3) and `dip` (the undershoot below 1x; off = the
+* **Swipe physics**: `zoom cap` (how big an item may start, in screen heights; the configured `maxSize` is 1) and `dip` (the undershoot below 1x; off = the
   scale never crosses 1.0, so `layer()` never toggles). `Presets` set a whole combination in one click. The meter shows the estimated size of the item
   layers at the start of a swipe (design size x start scale x stage scale x device pixel ratio, 4 bytes per pixel): the hypothesis being tested is that
   rasterising those big layers is what makes tiles / layers drop out, which would explain why blurs, masks, shadows etc. make no difference.
