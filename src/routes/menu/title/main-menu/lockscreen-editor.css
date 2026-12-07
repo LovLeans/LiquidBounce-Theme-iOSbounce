@@ -26,8 +26,8 @@
 .lb-menu #wv1{position:absolute;inset:0;pointer-events:none;visibility:hidden;--f:0;--fo:clamp(0,calc(var(--f)*1.7 - .1),1);font-family:var(--ui);-webkit-font-smoothing:antialiased}
 .lb-menu #ec{position:absolute;inset:0;visibility:hidden;--c:0;--co:clamp(0,calc(var(--c)*1.8),1)}
 .lb-menu #ec:before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(transparent calc(100% - 200px),rgba(0,0,0,.36));opacity:var(--c)}
-.lb-menu #cbtn,.lb-menu #plusm,.lb-menu #trash,.lb-menu #xbtn,.lb-menu .pb,.lb-menu #abtn{pointer-events:auto}
-.lb-menu:not([data-we="1"]) :is(#cbtn,#plusm,#trash,#xbtn),.lb-menu:not([data-we="2"]) :is(#ecn,#edn,#abtn,#cbox,#edt),.lb-menu .pop:not(.on){pointer-events:none!important}
+.lb-menu #cbtn,.lb-menu #plusm,.lb-menu #trash,.lb-menu .pb,.lb-menu #abtn{pointer-events:auto}
+.lb-menu:not([data-we="1"]) :is(#cbtn,#plusm,#trash),.lb-menu:not([data-we="2"]) :is(#ecn,#edn,#abtn,#cbox,#edt),.lb-menu .pop:not(.on){pointer-events:none!important}
 .lb-menu #ttl{opacity:var(--fo);position:absolute;left:0;right:0;top:64px;text-align:center;font:600 17px/22px var(--ui);letter-spacing:-.014em;color:rgba(255,255,255,.96);text-shadow:0 1px 12px rgba(0,0,0,.35);translate:0 calc((1 - var(--f))*-34px);scale:calc(.92 + .08*var(--f))}
 .lb-menu #pgd{opacity:var(--fo);position:absolute;left:0;right:0;top:672px;height:8px;display:flex;justify-content:center;align-items:center;gap:8px;translate:0 calc((1 - var(--f))*34px)}
 .lb-menu #pgd i,.lb-menu #sdt i{width:6px;height:6px;border-radius:3px;background:rgba(255,255,255,.32);transition:width .45s var(--ease),background .3s}
@@ -35,30 +35,21 @@
 .lb-menu .pb,.lb-menu #abtn{background:var(--glass);-webkit-backdrop-filter:blur(28px) saturate(1.8);backdrop-filter:blur(28px) saturate(1.8);box-shadow:var(--glass-edge),var(--glass-lift);color:rgba(255,255,255,.96);cursor:pointer;font-family:var(--ui)}
 /* Customize / + / trash: these three are only positioning, fade (--f, --nx) and disabled-state wrappers now; the look and the press
    physics (swell on touch, squeeze on release) live in PressButton.svelte. Wrapper box = the button's resting box (48px tall). The glass (tint + blur) is PressButton's `glass` option. */
-.lb-menu #cbtn,.lb-menu #trash,.lb-menu #xbtn{position:absolute;top:698px;height:48px;translate:0 calc((1 - var(--f))*34px);scale:calc(.9 + .1*var(--f))}
+.lb-menu #cbtn,.lb-menu #trash{position:absolute;top:698px;height:48px;translate:0 calc((1 - var(--f))*34px);scale:calc(.9 + .1*var(--f))}
 .lb-menu #cbtn{left:50%;width:183px;margin-left:-91.5px}
 /* + = the MorphingMenu. Own layer above the cards (z-index 8; #wv1 is below them), same box and same slide / scale-in as the other buttons, fade on the
    morphing capsule (it has no backdrop blur, so an opacity on it costs nothing). visibility is set from LockScreenEditor.renderE. */
 .lb-menu #plusm{position:absolute;left:1262px;top:698px;width:48px;height:48px;z-index:8;visibility:hidden;--f:0;--fo:clamp(0,calc(var(--f)*1.7 - .1),1);translate:0 calc((1 - var(--f))*34px);scale:calc(.9 + .1*var(--f))}
 .lb-menu #plusm .morph{opacity:var(--fo)}
 .lb-menu #trash{left:528.5px;width:48px}
-/* Export (presets): the mirror image of the trash button, on the other side of Customize */
-.lb-menu #xbtn{left:789.5px;width:48px}
 .lb-menu .pbt-ico{width:22px;height:22px;left:13px;top:13px;stroke-width:1.9}
 .lb-menu .pbt-label{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font:500 17px/1 var(--ui);letter-spacing:-.005em;white-space:nowrap}
-.lb-menu #cbtn.nx,.lb-menu #trash.nx,.lb-menu #xbtn.nx{pointer-events:none}
+.lb-menu #cbtn.nx,.lb-menu #trash.nx{pointer-events:none}
 /* Fade and disabled dimming sit on the glass cap itself, never on the wrapper: an ancestor with opacity < 1 would switch the cap's
    backdrop-filter off. --nx is registered with inherits:false, so it is set on the cap, not inherited from the wrapper. */
-.lb-menu :is(#cbtn,#trash,#xbtn) .cap{opacity:calc(var(--fo)*var(--nx));transition:--nx .3s}
+.lb-menu :is(#cbtn,#trash) .cap{opacity:calc(var(--fo)*var(--nx));transition:--nx .3s}
 .lb-menu #trash.dis .cap{--nx:.4}
-.lb-menu :is(#cbtn,#trash,#xbtn).nx .cap{--nx:0}
-/* the text of an export that could not be copied: select it and copy it by hand */
-.lb-menu #xpo{position:absolute;inset:0;z-index:40;display:grid;place-items:center;background:rgba(0,0,0,.5);font-family:var(--ui)}
-.lb-menu #xpo .xc{width:660px;display:flex;flex-direction:column;gap:12px;padding:20px;border-radius:24px;background:var(--glass);-webkit-backdrop-filter:blur(28px) saturate(1.8);backdrop-filter:blur(28px) saturate(1.8);box-shadow:var(--glass-edge),var(--glass-lift);color:rgba(255,255,255,.96)}
-.lb-menu #xpo .xt{font:600 17px/22px var(--ui);text-align:center}
-.lb-menu #xpo .xh{font:400 13px/17px var(--ui);text-align:center;color:rgba(255,255,255,.62)}
-.lb-menu #xpo textarea{height:330px;resize:none;border:0;outline:0;border-radius:14px;padding:12px;background:rgba(0,0,0,.38);color:#fff;font:12px/1.5 ui-monospace,Consolas,monospace;user-select:text;-webkit-user-select:text}
-.lb-menu #xpo .xb{align-self:center;position:static;width:140px;text-align:center}
+.lb-menu :is(#cbtn,#trash).nx .cap{--nx:0}
 .lb-menu .pb{position:absolute;top:14px;height:34px;padding:0 16px;border-radius:17px;font-size:15px;line-height:34px;font-weight:500;letter-spacing:-.012em;will-change:scale}
 /* swell / squeeze / brightness come from the spring action (pressPhysics.ts), same physics as the trash / Customize buttons */
 .lb-menu .pb>[data-press-label]{display:block}

@@ -239,7 +239,6 @@
     height: 6px;
     border-radius: 50%;
     background: var(--arraylist-border-color);
-    box-shadow: 0 0 6px color-mix(in srgb, var(--arraylist-border-color) 70%, transparent);
   }
 
   .tag {

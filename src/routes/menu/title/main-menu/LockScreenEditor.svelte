@@ -11,7 +11,7 @@
 	import { cl, sm } from './launcher';
 	import {
 		CK, CY, FT, ICD, SMAX, SMIN, STY, bgv, cc, clockCss, crop, dateCss, dbx, dcol, dropImg, flushWall, fmtN, importPhoto,
-		kindOf, photoInfo, save, tcol, vname, wall, type ClockStyle, type LockScreen
+		kindOf, save, tcol, vname, wall, type ClockStyle, type LockScreen
 	} from './lockscreen.svelte';
 	import MorphingMenu from './MorphingMenu.svelte';
 	import NewLockScreen from './NewLockScreen.svelte';
@@ -54,68 +54,6 @@
 
 	/** focuses an element when it appears */
 	const focusMe = (el: HTMLElement) => el.focus({ preventScroll: true });
-
-	// ---------- export (presets) ----------
-	/** set when the text could not be put on the clipboard: it is shown to be copied by hand */
-	let exportText = $state('');
-
-	const r2 = (v: number) => Math.round(v * 100) / 100;
-	const lit = (v: unknown) => (typeof v === 'number' ? String(r2(v)) : JSON.stringify(v).replace(/^"|"$/g, "'"));
-	/** `{ k: v, ... }` of what differs from the defaults, the way wallpapers.ts lists it */
-	const diffOf = (cur: object, def: object) => {
-		const parts = Object.entries(cur)
-			.filter(([k, v]) => (typeof v === 'number' ? r2(v) !== r2((def as Record<string, number>)[k]) : v !== (def as Record<string, unknown>)[k]))
-			.map(([k, v]) => `${k}: ${lit(v)}`);
-		return parts.length ? `{ ${parts.join(', ')} }` : '{}';
-	};
-
-	/** every lock screen of the carousel, in order, as the entries of PRESETS (wallpapers.ts): only clock / date / icon settings, not the pictures */
-	function presetExport(): string {
-		const out = ["// Lock screens, in carousel order. Same shape as PRESETS in wallpapers.ts (only what differs from CK / ICD)."];
-		wall.p.forEach((lp, i) => {
-			// a built-in wallpaper, or a stored photo that is exactly the picture of one (older builds saved the presets that way)
-			const photo = photoInfo(lp.wp);
-			const id = lp.wp.startsWith('pre:') ? lp.wp.slice(4) : photo.preset;
-			const lines: string[] = [];
-			if (id) lines.push(`\t\tid: '${id}', name: '${PRESETS.find((x) => x.id === id)?.name ?? id}',`);
-			// not one of the built-in pictures: the position and the size of the picture say which wallpaper it is
-			else lines.push(`\t\tid: '?', // #${i + 1}, ${kindOf(lp)}${photo.chars ? `, stored picture: ${photo.chars} characters` : ''}`);
-			if (lp.v !== 4) lines.push(`\t\tv: ${lp.v},`);
-			lines.push(`\t\tck: ${diffOf(lp.ck, CK)},`, `\t\tic: ${diffOf(lp.ic, ICD)}`);
-			out.push(`\t{\n${lines.join('\n')}\n\t},`);
-		});
-		return out.join('\n');
-	}
-
-	async function copyText(text: string): Promise<boolean> {
-		try {
-			await navigator.clipboard.writeText(text);
-			return true;
-		} catch {
-			/* the embedded browser may refuse: try the old way */
-		}
-		try {
-			const ta = document.createElement('textarea');
-			ta.value = text;
-			ta.setAttribute('readonly', '');
-			ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
-			document.body.appendChild(ta);
-			ta.select();
-			const ok = document.execCommand('copy');
-			ta.remove();
-			return ok;
-		} catch {
-			return false;
-		}
-	}
-
-	async function exportPresets() {
-		if (we !== 1 || delBusy) return;
-		const text = presetExport();
-		console.info('[LockScreen] preset export\n' + text);
-		if (await copyText(text)) host.toast('Lock screens copied');
-		else exportText = text;
-	}
 
 	const n = $derived(wall.p.length);
 	const p = $derived(wall.p[wall.cur]);
@@ -956,7 +894,7 @@
 		if (nls.isOpen()) return; // the colour screen owns the stage
 		if (plusMenu?.isOpen()) return; // a press while the + menu is open only closes it (the menu does that itself)
 		if (we === 1) {
-			if (t.closest('#cbtn,#plusm,#trash,#xbtn,.pop')) return;
+			if (t.closest('#cbtn,#plusm,#trash,.pop')) return;
 			if (pop) return closeP();
 			const d0 = (pos - E.p.x) * OFF; // grabbing a carousel that is still moving catches it exactly where it is
 			wd = { x: e.clientX, m: 0, lx: e.clientX, lt: performance.now(), h: [performance.now(), e.clientX], v: 0, d0, p0: E.p.x, k0: E.k.x };
@@ -1171,10 +1109,6 @@
 	/** Escape handling; returns true when the editor used the key */
 	export function onKey(e: KeyboardEvent): boolean {
 		if (e.key !== 'Escape') return false;
-		if (exportText) {
-			exportText = '';
-			return true;
-		}
 		if (del?.isOpen()) {
 			del.close();
 			return true;
@@ -1255,14 +1189,6 @@
 			}}
 		>
 			<span class="pbt-label">Customize</span>
-		</PressButton>
-	</div>
-	<div id="xbtn" class:nx={pos >= n} inert={pos >= n}>
-		<PressButton width={48} glass label="Export lock screens" onpress={exportPresets}>
-			<svg class="pbt-ico" viewBox="0 0 24 24">
-				<path d="M12 15V4M8 8l4-4 4 4" />
-				<path d="M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" />
-			</svg>
 		</PressButton>
 	</div>
 	<div id="trash" class:nx={pos >= n} class:dis={n < 2} inert={pos >= n}>
@@ -1388,15 +1314,3 @@
 />
 <DeleteSheet bind:this={del} {we} {time} {date} onconfirm={delPage} locked={() => !!delBusy} />
 <input type="file" accept="image/*" hidden bind:this={fiEl} onchange={onFile} />
-
-{#if exportText}
-	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<div id="xpo" onpointerdown={(e) => e.stopPropagation()}>
-		<div class="xc">
-			<div class="xt">Couldn't copy automatically</div>
-			<div class="xh">Select all (Ctrl+A), copy (Ctrl+C) and send it over.</div>
-			<textarea readonly value={exportText} onfocus={(e) => e.currentTarget.select()} use:focusMe></textarea>
-			<b class="pb xb" use:pressPhysics onclick={() => (exportText = '')}><span data-press-label>Close</span></b>
-		</div>
-	</div>
-{/if}

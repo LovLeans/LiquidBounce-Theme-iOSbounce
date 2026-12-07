@@ -10,7 +10,7 @@
  *     other edge is still arriving. That is the squash against the wall and the jiggle on a 1 <-> 9 hop.
  *   - JELLY, a third spring that follows the speed: it stretches the blob while it moves and, because it is under-damped, swings
  *     past zero when the blob stops (a short squash), then wobbles out. This is what makes even a 1-slot hop jiggle.
- *   - PRESS, as before: every slot change swells the bubble and brightens its ring, and lets go ~210 ms after the LAST change
+ *   - PRESS, as before: every slot change swells the bubble and thickens its ring a touch, and lets go ~210 ms after the LAST change
  *     (scrolling quickly keeps it pressed). The dock behind the slots stays still.
  *
  * The blob is sized with width / height / border-radius (not scale()), so the ring keeps the same thickness however far it is
@@ -19,7 +19,7 @@
  * Nothing here is reactive state. The loop writes the styles of the `.slider` inside the node it is used on and sleeps (no
  * requestAnimationFrame) as soon as everything has settled. The stylesheet only sets the look; this file sets:
  *
- *   transform   translate3d(left, top)      width / height   the blob's box        --q   0..1, pressed / moving (ring + glow)
+ *   transform   translate3d(left, top)      width / height   the blob's box        --q   0..1, pressed / moving (ring)
  *
  * Usage: `<div class="hotbar-elements" use:selector={currentSlot}>` with a `.slider` child (the slots are PITCH px apart, the
  * first is at x = 0, a slot is SLOT px wide and tall).

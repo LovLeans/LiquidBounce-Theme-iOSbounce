@@ -224,11 +224,9 @@
       border-radius: 999px; // a circle at rest, a true capsule when stretched
       will-change: transform;
       pointer-events: none;
-      // a flat tint that gets brighter while pressed; the one thin ring, which gets a touch bolder while pressed; a glow only while it moves
-      background: rgba(255, 255, 255, calc(.09 + var(--q, 0) * .2));
-      box-shadow:
-        inset 0 0 0 calc(1.5px + var(--q, 0) * .5px) var(--ring),
-        0 0 calc(var(--q, 0) * 12px) color-mix(in srgb, var(--hotbar-slot-border-color) 40%, transparent);
+      // a flat tint (it does not brighten while pressed / moving); the one thin ring, which gets a touch bolder while pressed; no glow
+      background: rgba(255, 255, 255, .09);
+      box-shadow: inset 0 0 0 calc(1.5px + var(--q, 0) * .5px) var(--ring);
     }
   }
 

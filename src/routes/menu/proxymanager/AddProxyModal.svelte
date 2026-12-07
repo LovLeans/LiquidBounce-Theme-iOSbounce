@@ -8,9 +8,8 @@
 <script lang="ts">
     import IosDialog from "../ios/IosDialog.svelte";
     import IosButton from "../ios/IosButton.svelte";
-    import IosButtonGrid from "../ios/IosButtonGrid.svelte";
     import ProxyFields from "./ProxyFields.svelte";
-    import {addProxy as addProxyRest, browse} from "../../../integration/rest";
+    import {addProxy as addProxyRest} from "../../../integration/rest";
     import {listen} from "../../../integration/ws";
 
     interface Props {
@@ -97,10 +96,7 @@
                  onenter={addProxy}/>
 
     <div class="actions">
-        <IosButtonGrid template="minmax(0, 1fr) minmax(0, 1.6fr)">
-            <IosButton onclick={() => browse("PROXY_WEBSITE")}>Get Proxy</IosButton>
-            <IosButton variant="primary" {disabled} onclick={addProxy}>{busy ? "Checking…" : "Add Proxy"}</IosButton>
-        </IosButtonGrid>
+        <IosButton variant="primary" {disabled} onclick={addProxy}>{busy ? "Checking…" : "Add Proxy"}</IosButton>
     </div>
 </IosDialog>
 
